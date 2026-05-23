@@ -1,0 +1,64 @@
+# ── Cấu hình trang (ConfigMap — Bài 7) ───────────────────────────
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: web-content, namespace: capstone }
+data:
+  index.html: |
+    <!doctype html><html><head><title>KKloud Capstone</title></head>
+    <body><h1>KKloud — Capstone trên minikube</h1>
+    <p>Frontend (Deployment 2 bản sao) sau Service + Ingress.</p></body></html>
+---
+# ── Mật khẩu DB (Secret — Bài 7) ─────────────────────────────────
+apiVersion: v1
+kind: Secret
+metadata: { name: db-secret, namespace: capstone }
+type: Opaque
+stringData:
+  POSTGRES_PASSWORD: "capstone-secret-pw"
+---
+# ── Lưu trữ cho DB (PVC — Bài 8) ─────────────────────────────────
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: db-data, namespace: capstone }
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources: { requests: { storage: 200Mi } }
+---
+# ── Database (Deployment + Secret + PVC) ─────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: db, namespace: capstone }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: db } }
+  template:
+    metadata: { labels: { app: db } }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: db-secret, key: POSTGRES_PASSWORD } }
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          ports: [{ containerPort: 5432 }]
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits:   { cpu: 500m, memory: 256Mi }
+          readinessProbe:
+            exec: { command: ["sh","-c","pg_isready -U postgres"] }
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: db-data }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: db, namespace: capstone }
+spec:
+  selector: { app: db }
+  ports: [{ port: 5432 }]

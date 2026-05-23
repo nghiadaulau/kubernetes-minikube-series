@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: readiness-demo
+  labels: { app: rdemo }
+spec:
+  containers:
+    - name: nginx
+      image: nginx:1.27-alpine
+      readinessProbe:
+        httpGet:
+          path: /healthz      # nginx KHÔNG có path này → 404 → never ready
+          port: 80
+        periodSeconds: 5
+        failureThreshold: 2
